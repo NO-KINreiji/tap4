@@ -1,0 +1,56 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # 「app__src__main__...」のように、フォルダ区切りを「__」にして平らにアップロードしたファイルを、
+      # 元のフォルダ構成に戻す（普通のフォルダ構成でアップロードした場合は何もしない）
+      - name: Arrange flat files into project folders
+        run: |
+          shopt -s nullglob
+          for f in *__*; do
+            dest="${f//__//}"
+            mkdir -p "$(dirname "$dest")"
+            mv "$f" "$dest"
+          done
+          find . -type f -not -path './.git/*' | sort
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TAP4-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Unit tests
+        continue-on-error: true
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
